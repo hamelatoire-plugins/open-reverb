@@ -143,7 +143,8 @@ impl NiceEguiApp for ReverbEditor {
 
                     decay_view(ui, decay_rect, params, shared, meters);
                     level_meters(ui, meters_rect, meters, shared, params);
-                    controls(ui, setter, bottom, params, shared);
+                    let advanced = params.advanced_view.load(Ordering::Relaxed);
+                    controls(ui, setter, bottom, params, shared, advanced);
                 });
             });
     }
@@ -164,6 +165,16 @@ fn host_tempo(shared: &Shared) -> Option<f64> {
 fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &ReverbParams, shared: &Shared) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN REVERB").size(17.0).strong().color(Color32::from_gray(225)));
+        ui.add_space(20.0);
+        let advanced = params.advanced_view.load(Ordering::Relaxed);
+        for (text, value, hover) in [
+            ("SIMPLE", false, "The main controls only. The hidden ones keep working as set"),
+            ("ADVANCED", true, "Every control: diffusion, early/late, modulation, ducking, width and output too"),
+        ] {
+            if ui.add_sized([84.0, 22.0], egui::Button::selectable(advanced == value, text)).on_hover_text(hover).clicked() {
+                params.advanced_view.store(value, Ordering::Relaxed);
+            }
+        }
         ui.add_space(20.0);
         ui.label(RichText::new("PRESET").color(LABEL));
         let selected = current(params);
@@ -440,27 +451,39 @@ fn level_meters(ui: &mut egui::Ui, rect: Rect, meters: &Meters, shared: &Shared,
     painter.rect_filled(Rect::from_min_max(mix_bar.min, Pos2::new(mix_bar.left() + mix * mix_bar.width(), mix_bar.bottom())), 2.0, ACCENT);
 }
 
-/// The five sections of knobs along the bottom.
-fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &ReverbParams, shared: &Shared) {
+/// The sections of knobs along the bottom: all five in the advanced view, and in the simple
+/// view (ADR 0017) the main controls, with a line under them naming the hidden ones.
+fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &ReverbParams, shared: &Shared, advanced: bool) {
     let gap = 10.0;
-    let cell = (rect.width() - 4.0 * gap) / 16.0;
-    let mut left = rect.left();
-    let mut section = |cells: f32| {
-        let r = Rect::from_min_max(Pos2::new(left, rect.top()), Pos2::new(left + cells * cell, rect.bottom()));
-        left = r.right() + gap;
-        r
+    // The simple view keeps the same height, so the window and the decay display don't move,
+    // and uses the last line for what it hides.
+    let (rect, note_rect) = if advanced {
+        (rect, None)
+    } else {
+        let note = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 20.0), rect.max);
+        (Rect::from_min_max(rect.min, Pos2::new(rect.right(), note.top() - 6.0)), Some(note))
     };
-    let space_rect = section(5.0);
-    let decay_rect = section(3.0);
-    let tone_rect = section(2.0);
-    let mod_rect = section(2.0);
-    let out_rect = section(4.0);
+    let sections: &[(&str, f32)] = if advanced {
+        &[("SPACE", 5.0), ("DECAY", 3.0), ("TONE", 2.0), ("MODULATION", 2.0), ("OUTPUT", 4.0)]
+    } else {
+        &[("SPACE", 3.0), ("DECAY", 3.0), ("TONE", 2.0), ("OUTPUT", 1.0)]
+    };
+    let cells: f32 = sections.iter().map(|(_, cells)| cells).sum();
+    let cell = (rect.width() - (sections.len() - 1) as f32 * gap) / cells;
+    let mut left = rect.left();
+    let rects: Vec<Rect> = sections
+        .iter()
+        .map(|&(title, cells)| {
+            let r = Rect::from_min_max(Pos2::new(left, rect.top()), Pos2::new(left + cells * cell, rect.bottom()));
+            left = r.right() + gap;
+            ui.painter().rect_filled(r, 6.0, PANEL);
+            ui.painter().text(r.left_top() + Vec2::new(12.0, 8.0), Align2::LEFT_TOP, title, FontId::proportional(12.0), LABEL);
+            r
+        })
+        .collect();
+    let (space_rect, decay_rect, tone_rect) = (rects[0], rects[1], rects[2]);
+    let out_rect = rects[rects.len() - 1];
     let knob_area = |r: Rect, i: usize| Rect::from_min_size(Pos2::new(r.left() + cell * i as f32, r.top() + 30.0), Vec2::new(cell, 84.0));
-
-    for (r, title) in [(space_rect, "SPACE"), (decay_rect, "DECAY"), (tone_rect, "TONE"), (mod_rect, "MODULATION"), (out_rect, "OUTPUT")] {
-        ui.painter().rect_filled(r, 6.0, PANEL);
-        ui.painter().text(r.left_top() + Vec2::new(12.0, 8.0), Align2::LEFT_TOP, title, FontId::proportional(12.0), LABEL);
-    }
     let stereo = shared.channels.load(Ordering::Relaxed) > 1;
     let gated = params.algorithm.value().engine() == Engine::Gated;
     let freeze = params.freeze.value() && !gated;
@@ -473,10 +496,11 @@ fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &Reverb
         knob(ui, setter, &params.predelay, "PRE-DELAY", "How long before the reverb starts. Type a value like 30 ms", true, 0.0, knob_area(space_rect, 0));
     }
     {
-        let area = Rect::from_min_max(Pos2::new(space_rect.left() + cell + 4.0, space_rect.top() + 34.0), Pos2::new(space_rect.left() + cell * 2.0 - 4.0, space_rect.top() + 100.0));
+        let w = (cell - 8.0).min(64.0);
+        let x = space_rect.left() + cell * 1.5;
+        let area = Rect::from_min_max(Pos2::new(x - w / 2.0, space_rect.top() + 34.0), Pos2::new(x + w / 2.0, space_rect.top() + 100.0));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
         child.spacing_mut().item_spacing = Vec2::new(4.0, 8.0);
-        let w = area.width();
         if child.add_sized([w, 24.0], egui::Button::selectable(!sync, "MS")).on_hover_text("A free pre-delay in ms").clicked() && sync {
             set(setter, &params.predelay_sync, false);
         }
@@ -490,9 +514,11 @@ fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &Reverb
         }
     }
     knob(ui, setter, &params.size, "SIZE", "How big the space is: scales every reflection and line together", true, 0.0, knob_area(space_rect, 2));
-    knob(ui, setter, &params.diffusion, "DIFFUSION", "How far the input is smeared before the reverb: low keeps the attack, high is smooth", true, 0.0, knob_area(space_rect, 3));
-    let middle = params.balance.preview_normalized(0.5);
-    knob(ui, setter, &params.balance, "EARLY/LATE", "Early reflections against the late reverb: both at full level at 50%", true, middle, knob_area(space_rect, 4));
+    if advanced {
+        knob(ui, setter, &params.diffusion, "DIFFUSION", "How far the input is smeared before the reverb: low keeps the attack, high is smooth", true, 0.0, knob_area(space_rect, 3));
+        let middle = params.balance.preview_normalized(0.5);
+        knob(ui, setter, &params.balance, "EARLY/LATE", "Early reflections against the late reverb: both at full level at 50%", true, middle, knob_area(space_rect, 4));
+    }
 
     // Decay: the decay time, the damping and the freeze switch.
     let decay_hover = if gated { "How long the gate stays open: a fifth of the decay time, 50 to 800 ms" } else { "RT60: how long the reverb takes to fall by 60 dB" };
@@ -500,7 +526,7 @@ fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &Reverb
     knob(ui, setter, &params.damping, "DAMPING", "How much faster the highs die: at 100%, sound at 5 kHz dies 10 times faster. Some modes add air absorption of their own", !freeze && !gated, 0.0, knob_area(decay_rect, 1));
     {
         let area = knob_area(decay_rect, 2);
-        let button = Rect::from_center_size(Pos2::new(area.center().x, area.top() + 22.0), Vec2::new(cell - 10.0, 40.0));
+        let button = Rect::from_center_size(Pos2::new(area.center().x, area.top() + 22.0), Vec2::new((cell - 10.0).min(70.0), 40.0));
         let text = RichText::new("FREEZE").color(if freeze { BACKGROUND } else { TEXT });
         let mut b = egui::Button::new(text).wrap_mode(egui::TextWrapMode::Extend);
         if freeze {
@@ -516,15 +542,49 @@ fn controls(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &Reverb
     knob(ui, setter, &params.low_cut, "LOW CUT", "A high-pass on the reverb: keeps the low end clear", true, 0.0, knob_area(tone_rect, 0));
     knob(ui, setter, &params.high_cut, "HIGH CUT", "A low-pass on the reverb: darker and further away", true, 0.0, knob_area(tone_rect, 1));
 
+    let mix_hover = "Dry against wet: the dry stays full up to 50%, the wet is full from 50%. 0% is the dry signal untouched";
+    if !advanced {
+        knob(ui, setter, &params.mix, "MIX", mix_hover, true, 0.0, knob_area(out_rect, 0));
+        if let Some(note) = note_rect {
+            hidden_note(ui, note, params);
+        }
+        return;
+    }
+
+    let mod_rect = rects[3];
     knob(ui, setter, &params.mod_rate, "RATE", "How fast the reverb's lines wander", true, 0.0, knob_area(mod_rect, 0));
     knob(ui, setter, &params.mod_depth, "DEPTH", "How far the lines wander: smooths out metallic ringing, adds a gentle chorus", true, 0.0, knob_area(mod_rect, 1));
 
     knob(ui, setter, &params.duck, "DUCK", "Pushes the reverb down while you play, and lets it bloom in the gaps", true, 0.0, knob_area(out_rect, 0));
     let unity = params.width.preview_normalized(1.0);
     knob(ui, setter, &params.width, "WIDTH", "The reverb's stereo width. 0% is mono, 200% twice as wide", stereo, unity, knob_area(out_rect, 1));
-    knob(ui, setter, &params.mix, "MIX", "Dry against wet: the dry stays full up to 50%, the wet is full from 50%. 0% is the dry signal untouched", true, 0.0, knob_area(out_rect, 2));
+    knob(ui, setter, &params.mix, "MIX", mix_hover, true, 0.0, knob_area(out_rect, 2));
     let zero = params.output.preview_normalized(0.0);
     knob(ui, setter, &params.output, "OUTPUT", "The level after the mix", true, zero, knob_area(out_rect, 3));
+}
+
+/// The simple view's last line: in orange, the controls it hides that are shaping the sound,
+/// or else a quiet reminder of what the advanced view has. Clicking it opens the advanced view.
+fn hidden_note(ui: &mut egui::Ui, rect: Rect, params: &ReverbParams) {
+    let hidden = params.hidden_changes();
+    let (text, color, hover) = if hidden.is_empty() {
+        (
+            "Diffusion, early/late, modulation, ducking, width and output are in Advanced".to_owned(),
+            DIM,
+            "Click to show every control",
+        )
+    } else {
+        (
+            format!("Also set in Advanced: {}", hidden.join(", ")),
+            NEGATIVE,
+            "These controls are hidden here but still shape the sound. Click to show them",
+        )
+    };
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(4.0, 0.0))));
+    let label = egui::Label::new(RichText::new(text).size(12.0).color(color)).truncate().sense(Sense::click());
+    if child.add(label).on_hover_text(hover).clicked() {
+        params.advanced_view.store(true, Ordering::Relaxed);
+    }
 }
 
 /// A knob: drag up or down to change it (shift for fine steps), double-click to reset it. The

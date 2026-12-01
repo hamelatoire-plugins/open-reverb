@@ -75,6 +75,10 @@ fn store_min(atomic: &AtomicF32, value: f32) {
 
 #[derive(Params)]
 pub struct ReverbParams {
+    /// Whether the editor shows every control or only the main ones (ADR 0017). Saved with
+    /// the session but not a parameter: it changes nothing in the sound.
+    #[persist = "advanced_view"]
+    pub advanced_view: Arc<AtomicBool>,
     /// The reverb mode (ADR 0004).
     #[id = "algorithm"]
     pub algorithm: EnumParam<Space>,
@@ -190,6 +194,7 @@ fn percent(name: &str, default: f32, min: f32, max: f32) -> FloatParam {
 impl Default for ReverbParams {
     fn default() -> Self {
         Self {
+            advanced_view: Arc::new(AtomicBool::new(false)),
             algorithm: EnumParam::new("Mode", Space::Hall),
             predelay_sync: BoolParam::new("Pre-delay sync", false),
             predelay: FloatParam::new(
@@ -253,6 +258,25 @@ pub fn synced_ms(division: Division, tempo: Option<f64>) -> f32 {
 }
 
 impl ReverbParams {
+    /// The names of the controls only the advanced view shows that are away from their
+    /// defaults, so the simple view can say that something it hides is shaping the sound.
+    pub fn hidden_changes(&self) -> Vec<&'static str> {
+        fn changed<P: Param>(param: &P) -> bool {
+            param.unmodulated_normalized_value() != param.default_normalized_value()
+        }
+        [
+            ("Diffusion", changed(&self.diffusion)),
+            ("Early/late", changed(&self.balance)),
+            ("Modulation", changed(&self.mod_rate) || changed(&self.mod_depth)),
+            ("Duck", changed(&self.duck)),
+            ("Width", changed(&self.width)),
+            ("Output", changed(&self.output)),
+        ]
+        .into_iter()
+        .filter_map(|(name, changed)| changed.then_some(name))
+        .collect()
+    }
+
     /// The pre-delay in ms at the host's tempo (ADR 0006).
     pub fn predelay_ms(&self, tempo: Option<f64>) -> f32 {
         if self.predelay_sync.value() {
@@ -472,6 +496,37 @@ mod tests {
         assert_eq!(synced_ms(Division::Sixteenth, Some(100.0)), 150.0);
         // A bar at 60 BPM is 4 s, longer than the pre-delay line.
         assert_eq!(synced_ms(Division::Bar1, Some(60.0)), MAX_PREDELAY_MS);
+    }
+
+    /// Sets a parameter the way a host does.
+    fn set_plain<P: Param>(param: &P, value: P::Plain) {
+        // SAFETY: the parameter outlives the call, and nothing else reads it meanwhile.
+        unsafe { param.as_ptr()._internal_set_normalized_value(param.preview_normalized(value)) };
+    }
+
+    #[test]
+    fn simple_view_flags_hidden_controls_that_shape_the_sound() {
+        let params = ReverbParams::default();
+        assert!(params.hidden_changes().is_empty());
+        set_plain(&params.mod_rate, 2.0);
+        set_plain(&params.duck, 0.5);
+        assert_eq!(params.hidden_changes(), ["Modulation", "Duck"]);
+        // Controls the simple view shows don't count.
+        set_plain(&params.decay, 8.0);
+        set_plain(&params.mix, 0.8);
+        set_plain(&params.high_cut, 5_000.0);
+        assert_eq!(params.hidden_changes().len(), 2);
+    }
+
+    #[test]
+    fn the_view_is_saved_with_the_session() {
+        let params = ReverbParams::default();
+        params.advanced_view.store(true, Ordering::Relaxed);
+        let saved = params.serialize_fields();
+        let loaded = ReverbParams::default();
+        assert!(!loaded.advanced_view.load(Ordering::Relaxed));
+        loaded.deserialize_fields(&saved);
+        assert!(loaded.advanced_view.load(Ordering::Relaxed));
     }
 
     #[test]
