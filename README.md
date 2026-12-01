@@ -5,9 +5,17 @@ Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug) and egui: 29 mod
 rooms to vast modulated spaces, plates, vintage and lo-fi digital sounds and a gated mode, with
 a decay that follows its knob, a lossless freeze, ducking, and a display that draws the decay.
 
-<img src="docs/screenshots/plugin.png" alt="Open Reverb in Concert Hall mode, with the preset menu in the header showing Custom: the decay display shows the early reflections as stems after the pre-delay, then the late reverb building and falling in a straight line in dB to minus 60 at the decay time, with a steeper line for the highs; input, output and duck meters with a dry/wet bar; and the space, decay, tone, modulation and output knobs" width="760">
+<img src="docs/screenshots/plugin.png" alt="Open Reverb's simple view in Concert Hall mode: the SIMPLE and ADVANCED switch and the preset menu in the header, the decay display with the early reflections as stems after the pre-delay and the late reverb falling in a straight line in dB, with a steeper line for the highs; input, output and duck meters with a dry/wet bar; and one row of knobs: pre-delay with its MS/SYNC switch, size, decay, damping, freeze, low cut, high cut and mix, with a line naming what the advanced view adds" width="760">
 
-- **8 factory presets** from the header's menu: Small Room, Short Ambience, Drum Room, Gated
+- **Simple and advanced views.** The simple view shows the controls most mixes need: the mode,
+  pre-delay, size, decay, damping, freeze, low and high cut and mix. The advanced view adds
+  diffusion, early/late, modulation rate and depth, duck, width and output. Hidden controls keep
+  working, and the simple view names any that are changed, so nothing shapes the sound out of
+  sight. The view is saved with the session.
+
+<img src="docs/screenshots/advanced.png" alt="Open Reverb's advanced view: the space, decay, tone, modulation and output sections with every knob, including diffusion, early/late, modulation rate and depth, duck, width and output" width="760">
+
+- **8 factory presets** from the header's menu, in both views: Small Room, Short Ambience, Drum Room, Gated
   Drums, Vocal Plate, Concert Hall, Cathedral and Dark Ambient Tail. A preset sets everything
   but the mix and output, goes through the host so it can be undone, and the menu shows
   **Custom** once a knob moves.
@@ -136,7 +144,9 @@ the lo-fi modes round to their bit depth, that random and smooth wander differ, 
 ducking, each mode's level, that size changes glide without clicks, the Hadamard matrix, the
 LFO, the damping filter, the modes' voicings, the note lengths, the interpolation, allpasses and
 filters, that every factory preset names real parameters in range and runs cleanly, that the
-preset menu recognises an applied preset until a knob moves, and that processing never allocates.
+preset menu recognises an applied preset until a knob moves, that the simple view names the
+hidden controls that are changed, that the view is saved with the session, and that processing
+never allocates.
 
 ## Releases
 
