@@ -5,8 +5,12 @@ Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug) and egui: 29 mod
 rooms to vast modulated spaces, plates, vintage and lo-fi digital sounds and a gated mode, with
 a decay that follows its knob, a lossless freeze, ducking, and a display that draws the decay.
 
-<img src="docs/screenshots/plugin.png" alt="Open Reverb in Concert Hall mode: the decay display shows the early reflections as stems after the pre-delay, then the late reverb building and falling in a straight line in dB to minus 60 at the decay time, with a steeper line for the highs; input, output and duck meters with a dry/wet bar; and the space, decay, tone, modulation and output knobs" width="760">
+<img src="docs/screenshots/plugin.png" alt="Open Reverb in Concert Hall mode, with the preset menu in the header showing Custom: the decay display shows the early reflections as stems after the pre-delay, then the late reverb building and falling in a straight line in dB to minus 60 at the decay time, with a steeper line for the highs; input, output and duck meters with a dry/wet bar; and the space, decay, tone, modulation and output knobs" width="760">
 
+- **8 factory presets** from the header's menu: Small Room, Short Ambience, Drum Room, Gated
+  Drums, Vocal Plate, Concert Hall, Cathedral and Dark Ambient Tail. A preset sets everything
+  but the mix and output, goes through the host so it can be undone, and the menu shows
+  **Custom** once a knob moves.
 - **29 modes** in six groups, chosen from a menu or stepped through with the arrows:
   - **Rooms:** Room, Large Room, Dense Room, Bright Room, Dark Room (lo-fi, 11 kHz, 14-bit),
     Smooth Room, Ambience.
@@ -131,7 +135,8 @@ the early reflections arrive where the display draws them, that the gated mode s
 the lo-fi modes round to their bit depth, that random and smooth wander differ, width,
 ducking, each mode's level, that size changes glide without clicks, the Hadamard matrix, the
 LFO, the damping filter, the modes' voicings, the note lengths, the interpolation, allpasses and
-filters, and that processing never allocates.
+filters, that every factory preset names real parameters in range and runs cleanly, that the
+preset menu recognises an applied preset until a knob moves, and that processing never allocates.
 
 ## Releases
 
