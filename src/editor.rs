@@ -1,3 +1,4 @@
+use crate::presets::{current, PRESETS};
 use crate::reverb::{balance_gains, high_decay_s, mix_gains, MAX_DECAY_S};
 use crate::space::{early_taps, gate_ms, gated_taps, line_ms, size_scale, Engine, Space, GROUPS};
 use crate::{ms_to_string, seconds_to_string, ReverbParams, Shared, FLOOR_DB};
@@ -129,7 +130,7 @@ impl NiceEguiApp for ReverbEditor {
             .min_size(Vec2::new(MIN_SIZE.width, MIN_SIZE.height))
             .show(ui, |ui| {
                 egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
-                    top_bar(ui, setter, params, shared);
+                    top_bar(ui, gui, setter, params, shared);
                     ui.add_space(6.0);
 
                     let full = ui.available_rect_before_wrap();
@@ -160,10 +161,27 @@ fn host_tempo(shared: &Shared) -> Option<f64> {
     (tempo > 0.0).then_some(tempo as f64)
 }
 
-fn top_bar(ui: &mut egui::Ui, setter: &ParamSetter, params: &ReverbParams, shared: &Shared) {
+fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &ReverbParams, shared: &Shared) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN REVERB").size(17.0).strong().color(Color32::from_gray(225)));
         ui.add_space(20.0);
+        ui.label(RichText::new("PRESET").color(LABEL));
+        let selected = current(params);
+        egui::ComboBox::from_id_salt("preset")
+            .width(150.0)
+            .selected_text(selected.map_or("Custom", |p| p.name))
+            .show_ui(ui, |ui| {
+                for preset in &PRESETS {
+                    let is = selected.is_some_and(|p| p.name == preset.name);
+                    if ui.selectable_label(is, preset.name).on_hover_text(preset.description).clicked() {
+                        preset.apply(params, gui);
+                    }
+                }
+            })
+            .response
+            .on_hover_text(selected.map_or("Your own settings. Pick a preset to start from one", |p| p.description));
+        ui.add_space(20.0);
+        ui.label(RichText::new("MODE").color(LABEL));
         let current = params.algorithm.value();
         let count = Space::variants().len();
         let step = |delta: usize| Space::from_index((current.to_index() + delta) % count);
@@ -193,7 +211,13 @@ fn top_bar(ui: &mut egui::Ui, setter: &ParamSetter, params: &ReverbParams, share
             set(setter, &params.algorithm, step(1));
         }
         ui.add_space(10.0);
-        ui.label(RichText::new(current.description()).color(LABEL));
+        // Leave room for the tempo on the right: a long description is cut short, and shown
+        // in full on hover.
+        let room = (ui.available_width() - 180.0).max(0.0);
+        ui.scope(|ui| {
+            ui.set_max_width(room);
+            ui.add(egui::Label::new(RichText::new(current.description()).color(LABEL)).truncate());
+        });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let playing = shared.playing.load(Ordering::Relaxed);
             let text = match host_tempo(shared) {

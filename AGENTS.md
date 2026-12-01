@@ -1,6 +1,6 @@
 # Open Reverb
 
-An algorithmic stereo reverb (VST3 and CLAP, plus an Audio Unit on macOS) in Rust, built with nice-plug and egui: 29 modes on three engines (a 16-line feedback delay network, a figure-of-eight plate tank and a gated tap cloud), free or tempo-synced pre-delay, size, decay, damping, diffusion, early/late balance, modulation, low and high cut on the wet signal, freeze, ducking, width and a dry/wet mix. `README.md` covers the features, how to build it and the release process. `docs/adr/` records why things are the way they are: read the ADR before changing what it covers. An ADR marked `proposed` isn't built on `main`.
+An algorithmic stereo reverb (VST3 and CLAP, plus an Audio Unit on macOS) in Rust, built with nice-plug and egui: 29 modes on three engines (a 16-line feedback delay network, a figure-of-eight plate tank and a gated tap cloud), free or tempo-synced pre-delay, size, decay, damping, diffusion, early/late balance, modulation, low and high cut on the wet signal, freeze, ducking, width, a dry/wet mix and factory presets. `README.md` covers the features, how to build it and the release process. `docs/adr/` records why things are the way they are: read the ADR before changing what it covers. An ADR marked `proposed` isn't built on `main`.
 
 ## Commands
 
@@ -18,6 +18,7 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - `src/reverb.rs`: the engine: the pre-delay and diffusers (ADRs 0005, 0006), the network (ADR 0003), modulation (ADR 0008), freeze (ADR 0007), the gated cloud, the lo-fi rounding, and the wet filters, ducking, width and mix (ADR 0009).
 - `src/plate.rs`: the plate tank (ADR 0010).
 - `src/line.rs`: the delay line with Hermite interpolation, the allpass, and the wet filters. `src/sync.rs`: the note lengths and the tempo fallback (ADR 0006).
+- `src/presets.rs`: the factory presets (ADR 0016). Choices are stored by index, so reordering the modes means updating its constants.
 - `src/lib.rs`: parameters, the host tempo and what the editor reads. `src/editor.rs`: the window and the decay display.
 
 ## Rules the code depends on

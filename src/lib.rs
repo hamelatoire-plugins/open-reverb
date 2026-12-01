@@ -6,6 +6,7 @@ use std::sync::Arc;
 mod editor;
 pub mod line;
 pub mod plate;
+pub mod presets;
 pub mod reverb;
 pub mod space;
 pub mod sync;
