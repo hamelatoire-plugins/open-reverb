@@ -19,6 +19,12 @@ a decay that follows its knob, a lossless freeze, ducking, and a display that dr
   Drums, Vocal Plate, Concert Hall, Cathedral and Dark Ambient Tail. A preset sets everything
   but the mix and output, goes through the host so it can be undone, and the menu shows
   **Custom** once a knob moves.
+- **User presets** in the same menu: **Save** keeps the current settings as a preset of your own,
+  **Delete** removes one, and **Folder** opens where they are kept: `Documents\Hamelatoire\Open Reverb\Presets`
+  on Windows, `~/Documents/Hamelatoire/Open Reverb/Presets` on Linux and
+  `~/Library/Audio/Presets/Hamelatoire/Open Reverb/Presets` on macOS. Each preset is a plain JSON file
+  you can copy or share. Like a factory preset, it leaves the mix and output alone
+  ([ADR 0018](docs/adr/0018-user-presets.md)).
 - **29 modes** in six groups, chosen from a menu or stepped through with the arrows:
   - **Rooms:** Room, Large Room, Dense Room, Bright Room, Dark Room (lo-fi, 11 kHz, 14-bit),
     Smooth Room, Ambience.

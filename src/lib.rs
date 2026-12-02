@@ -1,7 +1,7 @@
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 mod editor;
 pub mod line;
@@ -10,6 +10,7 @@ pub mod presets;
 pub mod reverb;
 pub mod space;
 pub mod sync;
+pub mod user_presets;
 
 use reverb::{
     BlockSettings, Reverb, SampleSettings, HIGH_CUT_OFF_HZ, LOW_CUT_OFF_HZ, MAX_CHANNELS, MAX_DECAY_S, MAX_MOD_HZ,
@@ -79,6 +80,10 @@ pub struct ReverbParams {
     /// the session but not a parameter: it changes nothing in the sound.
     #[persist = "advanced_view"]
     pub advanced_view: Arc<AtomicBool>,
+    /// The user preset last loaded or saved, so the menu still shows it after the editor or
+    /// the project is reopened (ADR 0018).
+    #[persist = "user-preset"]
+    pub user_preset: Arc<RwLock<String>>,
     /// The reverb mode (ADR 0004).
     #[id = "algorithm"]
     pub algorithm: EnumParam<Space>,
@@ -195,6 +200,7 @@ impl Default for ReverbParams {
     fn default() -> Self {
         Self {
             advanced_view: Arc::new(AtomicBool::new(false)),
+            user_preset: Arc::new(RwLock::new(String::new())),
             algorithm: EnumParam::new("Mode", Space::Hall),
             predelay_sync: BoolParam::new("Pre-delay sync", false),
             predelay: FloatParam::new(

@@ -1,7 +1,8 @@
-use crate::presets::{current, PRESETS};
+use crate::presets::{current, KEPT, PRESETS};
 use crate::reverb::{balance_gains, high_decay_s, mix_gains, MAX_DECAY_S};
 use crate::space::{early_taps, gate_ms, gated_taps, line_ms, size_scale, Engine, Space, GROUPS};
-use crate::{ms_to_string, seconds_to_string, ReverbParams, Shared, FLOOR_DB};
+use crate::user_presets::{Factory, PresetMenu};
+use crate::{ms_to_string, seconds_to_string, OpenReverb, ReverbParams, Shared, FLOOR_DB};
 use egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Shape as Path, Stroke, Vec2};
 use nice_plug::{context::gui::GuiContext, editor::dpi::LogicalSize, prelude::*};
 use nice_plug_egui::{
@@ -52,7 +53,13 @@ pub fn create(editor_state: Arc<EguiEditorState>, params: Arc<ReverbParams>, sha
         editor_state,
         RepaintNotifier::new(),
         EguiNiceSettings::new().with_resize_hint(ResizeHint::resizable().with_min_logical_size(MIN_SIZE)),
-        ReverbEditor { params, shared, gui: None, meters: Meters::default() },
+        ReverbEditor {
+            presets: PresetMenu::new(OpenReverb::NAME, OpenReverb::CLAP_ID, &KEPT, params.user_preset.clone()),
+            params,
+            shared,
+            gui: None,
+            meters: Meters::default(),
+        },
     )
 }
 
@@ -94,6 +101,8 @@ pub struct ReverbEditor {
     /// Only set while the window is open.
     gui: Option<GuiContext>,
     meters: Meters,
+    /// The preset menu, with the user presets (ADR 0018).
+    presets: PresetMenu,
 }
 
 impl NiceEguiApp for ReverbEditor {
@@ -109,6 +118,7 @@ impl NiceEguiApp for ReverbEditor {
         style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.6);
         ctx.set_global_style(style);
         self.gui = Some(gui);
+        self.presets.refresh();
         Ok(())
     }
 
@@ -124,13 +134,14 @@ impl NiceEguiApp for ReverbEditor {
         let (params, shared) = (&*self.params, &*self.shared);
         self.meters.update(shared);
         let meters = &self.meters;
+        let presets = &mut self.presets;
         ui.ctx().request_repaint();
 
         ResizableWindow::new("resize")
             .min_size(Vec2::new(MIN_SIZE.width, MIN_SIZE.height))
             .show(ui, |ui| {
                 egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
-                    top_bar(ui, gui, setter, params, shared);
+                    top_bar(ui, gui, setter, params, shared, presets);
                     ui.add_space(6.0);
 
                     let full = ui.available_rect_before_wrap();
@@ -162,7 +173,14 @@ fn host_tempo(shared: &Shared) -> Option<f64> {
     (tempo > 0.0).then_some(tempo as f64)
 }
 
-fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &ReverbParams, shared: &Shared) {
+fn top_bar(
+    ui: &mut egui::Ui,
+    gui: &GuiContext,
+    setter: &ParamSetter,
+    params: &ReverbParams,
+    shared: &Shared,
+    presets: &mut PresetMenu,
+) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN REVERB").size(17.0).strong().color(Color32::from_gray(225)));
         ui.add_space(20.0);
@@ -177,20 +195,11 @@ fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &R
         }
         ui.add_space(20.0);
         ui.label(RichText::new("PRESET").color(LABEL));
-        let selected = current(params);
-        egui::ComboBox::from_id_salt("preset")
-            .width(150.0)
-            .selected_text(selected.map_or("Custom", |p| p.name))
-            .show_ui(ui, |ui| {
-                for preset in &PRESETS {
-                    let is = selected.is_some_and(|p| p.name == preset.name);
-                    if ui.selectable_label(is, preset.name).on_hover_text(preset.description).clicked() {
-                        preset.apply(params, gui);
-                    }
-                }
-            })
-            .response
-            .on_hover_text(selected.map_or("Your own settings. Pick a preset to start from one", |p| p.description));
+        let factory: Vec<Factory> = PRESETS.iter().map(|p| Factory { name: p.name, description: p.description }).collect();
+        let selected = current(params).and_then(|c| PRESETS.iter().position(|p| p.name == c.name));
+        if let Some(preset) = presets.ui(ui, params, gui, &factory, selected).and_then(|i| PRESETS.get(i)) {
+            preset.apply(params, gui);
+        }
         ui.add_space(20.0);
         ui.label(RichText::new("MODE").color(LABEL));
         let current = params.algorithm.value();
