@@ -21,6 +21,7 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - `src/presets.rs`: the factory presets (ADR 0016). Choices are stored by index, so reordering the modes means updating its constants.
 - `src/user_presets.rs`: the user presets, JSON files in the Documents folder (ADR 0018), copied unchanged from open-lofi (its ADR 0016). Its `user-preset` persisted field is the name of the last one loaded or saved.
 - `src/lib.rs`: parameters, the host tempo, what the editor reads and which hidden controls the simple view names (`hidden_changes`). `src/editor.rs`: the window, its simple and advanced views (ADR 0017) and the decay display.
+- `installer/`: the Windows wizard (`windows/`, ADR 0014), the macOS package (`macos/`, ADR 0017) and the Linux packages (`linux/build.sh`: .deb, .rpm and Arch, system-wide, ADR 0019).
 
 ## Rules the code depends on
 
@@ -30,7 +31,7 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - **Freeze is lossless and bounded:** frozen, the gains are exactly 1, the damping is open and the wander stops, so reads are whole-sample and exact; every state is held within `LIMIT` (`freeze_sustains_without_blowing_up`, `freeze_stays_bounded_with_loud_input_and_every_setting`, ADR 0007).
 - **The display matches the sound:** the early reflections, the gated taps, the damping and the decay are drawn from the same functions the engine uses (`early_taps`, `gated_taps`, `Voicing::damping`, `high_decay_s`). Change both together.
 - **No NaNs or denormals out:** non-finite input and settings are treated as silence or defaults, and every state is flushed (`no_nans_or_denormals_at_extreme_settings_or_sample_rates`).
-- **Saved identities are permanent:** hosts save the parameter `#[id]`s, the mode `#[id]`s in `src/space.rs`, the note lengths' in `src/sync.rs`, `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0015), the installer's `AppId` (ADR 0014) and the macOS package identifiers (ADR 0017). Renaming one breaks every saved session or install, so add new ones beside the old ones.
+- **Saved identities are permanent:** hosts save the parameter `#[id]`s, the mode `#[id]`s in `src/space.rs`, the note lengths' in `src/sync.rs`, `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0015), the installer's `AppId` (ADR 0014) and the macOS package identifiers (ADR 0017) and the Linux package names (ADR 0019). Renaming one breaks every saved session or install, so add new ones beside the old ones.
 - **Mode names are generic:** describe the sound, never a product or a brand (ADR 0004).
 - **GPL-3.0-or-later:** the project's licence (ADR 0002). A new dependency needs a GPL-compatible licence.
 
